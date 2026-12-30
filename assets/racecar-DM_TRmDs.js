@@ -1,0 +1,1 @@
+import{l}from"./driver-ps51fra5.js";import{n,r,t}from"./drive-CFCODZ-N.js";import{n as i,t as a}from"./fleet-QBwKUVRj.js";function o(o,s){let c=l.find(l=>l.id===o),e=i.find(l=>l.id===o)??a(c??l[0]),u=c?{...e,number:10+s}:e;return{type:u.t,kit:{raceKit:new r(new t(u,n())),wheels:3},paint:u.paint}}export{o as racer};

@@ -1,4 +1,4 @@
-self.build = {"map":"0cfe2d08a3ccf2dc68fc","assets":["assets/audio-BkDCLmUt.js","assets/baker.worker-DmrJ036G.js","assets/business-D2CH4QdG.js","assets/index-BhtpVsRx.js","assets/index-wvAvmYA5.css","assets/rakkas-arabic-400-normal-DsBHlFNZ.woff2","assets/rakkas-latin-400-normal-DI7vejcc.woff2","assets/readex-pro-arabic-wght-normal-LoHbcz4b.woff2","assets/readex-pro-latin-wght-normal-_T8xJVRT.woff2","assets/save-DwdGz0Jc.js","assets/streetSearch-ecAKfD6H.js","assets/three-B9zfUNLt.js","assets/three-core-F50c0Emm.js","assets/visit-COjlqpEQ.js","assets/worker-B96LTRQn.js"]};
+self.build = {"map":"9483a84cc0858adc1592","assets":["assets/ahwa-C69WN609.css","assets/ahwa-CttevKJS.js","assets/album-QIUqecWz.js","assets/audio-Vjxa381n.js","assets/baker.worker-D-mZA-8V.js","assets/business-D5pViEDR.js","assets/cityScreen-B02XcHK_.css","assets/cityScreen-BDDBwrsf.js","assets/driver-VCSUor0r.js","assets/exitTaxi-qyhs71pl.js","assets/homeEditor-C5dWSyw0.js","assets/homeEditor-CYeLvmh5.css","assets/index-DOALGzZe.js","assets/index-q42VyeLA.css","assets/landmarks-CL78CAIM.js","assets/main-BcWc92Em.css","assets/main-DA5Op7nR.js","assets/rakkas-arabic-400-normal-DsBHlFNZ.woff2","assets/rakkas-latin-400-normal-DI7vejcc.woff2","assets/readex-pro-arabic-wght-normal-LoHbcz4b.woff2","assets/readex-pro-latin-wght-normal-_T8xJVRT.woff2","assets/showroom-C9Gy3rIh.css","assets/showroom-DEYAhx2P.js","assets/signs.worker-CqLSekil.js","assets/simulation-D68V2Luy.js","assets/streetSearch-B4SOEe6y.js","assets/three-B9zfUNLt.js","assets/three-core-F50c0Emm.js","assets/visit-Be68ji51.js","assets/walk-Ba_QJBmn.js","assets/walkcontrols-DTgkEqhD.css","assets/walkcontrols-DVivcWwe.js","assets/worker-D6e4c0tC.js"]};
 // Scope both caches to this installation. Reuse visited streets between
 // releases only when Vite verified the complete map is byte-identical.
 const root = self.registration.scope;
@@ -17,6 +17,40 @@ function asset(url) {
 const bucket = url => (url.startsWith(root + 'map/') ? mapVersion : version);
 const lookup = (cache, request) => cache.match(request, { ignoreVary: true });
 
+// The city directory and intercity graph are small and always stay put.
+// Limit streamed data separately, including satellite layers. Cache.keys
+// preserves insertion order across restarts. Prefer recently read streets
+// during a drive, and serialize admission so concurrent misses share a cap.
+const tileLimit = 384;
+const tile = url => url.startsWith(root + 'map/') && /\/-?\d+_-?\d+(?:\.[a-z])?\.bin$/.test(url);
+let streets;
+let writing = Promise.resolve();
+async function trim(cache, capacity) {
+  if (!streets) streets = new Set((await cache.keys()).map(r => r.url).filter(tile));
+  while (streets.size > capacity) {
+    const oldest = streets.values().next().value;
+    await cache.delete(oldest, { ignoreVary: true });
+    streets.delete(oldest);
+  }
+}
+function persist(cache, request, url, response) {
+  if (!tile(url)) return cache.put(request, response);
+  const write = async () => {
+    if ((await response.clone().blob()).size > 96 * 1024) return;
+    await trim(cache, tileLimit - 1);
+    try {
+      await cache.put(request, response);
+    } catch (error) {
+      if (error.name !== 'QuotaExceededError') throw error;
+      await trim(cache, Math.floor(streets.size / 2));
+      await cache.put(request, response);
+    }
+    streets.add(url);
+  };
+  writing = writing.then(write, write);
+  return writing;
+}
+
 // The graph and mesh worker can ask for the same tile together. Share
 // misses but allow the first consumer to decode before cache.put finishes.
 const pending = new Map();
@@ -25,7 +59,10 @@ async function remember(cache, request, event) {
   const active = pending.get(url);
   if (active) await active;
   const hit = await lookup(cache, request);
-  if (hit) return hit;
+  if (hit) {
+    if (streets?.delete(url)) streets.add(url);
+    return hit;
+  }
   if (pending.has(url)) return remember(cache, request, event);
   const network = fetch(request, event ? undefined : { cache: 'force-cache' }).then(response => {
     // A static host may serve index.html with status 200 for missing assets.
@@ -34,7 +71,7 @@ async function remember(cache, request, event) {
     return response;
   });
   const saved = network
-    .then(response => cache.put(request, response.clone()))
+    .then(response => persist(cache, request, url, response.clone()))
     .catch(() => {})
     .finally(() => pending.delete(url));
   pending.set(url, saved);
@@ -57,11 +94,29 @@ self.addEventListener('install', e =>
           if (!(await lookup(cache, url))) throw new Error('Shell cache unavailable');
         }),
       );
+      await remember(await caches.open(mapVersion), root + 'map/city.json');
       await self.skipWaiting();
     })(),
   ),
 );
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e =>
+  e.waitUntil(
+    (async () => {
+      const map = await caches.open(mapVersion);
+      await trim(map, tileLimit);
+      // Keep one fallback shell until the new client confirms a warm start.
+      // Also clean up interrupted installations that never posted a warm list.
+      const keys = await caches.keys();
+      for (const [scope, keep] of [
+        [prefix, version],
+        [mapPrefix, mapVersion],
+      ]) {
+        for (const name of keys.filter(k => k.startsWith(scope) && k !== keep).slice(0, -1)) await caches.delete(name);
+      }
+      await self.clients.claim();
+    })(),
+  ),
+);
 
 // Backfill first-visit requests made before clients.claim(). Keep the last
 // working version during a failed update or a controller change mid-drive.

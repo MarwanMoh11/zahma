@@ -1,57 +1,44 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-  <head>
-    <link rel="preload" as="fetch" href="./map/city.json" crossorigin="anonymous">
-
-    <meta charset="utf-8" />
-    <title>زحمة | لعبة تاكسي القاهرة</title>
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content" />
-    <meta
-      name="description"
-      content="لعبة تاكسي في زحمة القاهرة الحقيقية: وسط البلد، مدينة نصر، التجمع، مدينتي، الشروق وأكتوبر. من المتصفح على طول. Drive a taxi through real Cairo traffic, free in your browser."
-    />
-    <meta name="theme-color" content="#15171c" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="icon" href="icon.svg" />
-    <link rel="apple-touch-icon" href="icon-180.png" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <script type="module" crossorigin src="./assets/index-BBMoTs7x.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/driver-s47GsxiK.js">
-    <link rel="modulepreload" crossorigin href="./assets/three-core-CmX9Sxvq.js">
-    <link rel="modulepreload" crossorigin href="./assets/three-CXpPAgSb.js">
-    <link rel="modulepreload" crossorigin href="./assets/audio-CFpCs4c4.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BdUpwBN5.css">
-    <link rel="preload" as="font" type="font/woff2" href="./assets/rakkas-arabic-400-normal-DsBHlFNZ.woff2" crossorigin="anonymous">
-    <link rel="preload" as="font" type="font/woff2" href="./assets/rakkas-latin-400-normal-DI7vejcc.woff2" crossorigin="anonymous">
-    <link rel="preload" as="font" type="font/woff2" href="./assets/readex-pro-arabic-wght-normal-LoHbcz4b.woff2" crossorigin="anonymous">
-    <link rel="preload" as="font" type="font/woff2" href="./assets/readex-pro-latin-wght-normal-_T8xJVRT.woff2" crossorigin="anonymous">
-  </head>
-  <body style="background: #14161b">
-    <div
-      id="starter"
-      style="
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        gap: 16px;
-        color: #f28a1c;
-        background: #14161b;
-        font: 700 clamp(34px, 10vmin, 76px)/1.2 system-ui;
-        z-index: 1;
-      "
-    >
-      <span>زحمة <bdi>ZAHMA</bdi></span>
-      <div
-        style="width: 100%; height: 10px; background: repeating-linear-gradient(90deg, #f5b82e 0 20px, #2b2f38 20px 32px)"
-      ></div>
-    </div>
-    <canvas id="gl" aria-label="زحمة"></canvas>
-    <div id="ui"></div>
-    <noscript
-      ><style>#starter{display:none!important}</style
-      >اللعبة محتاجة جافاسكريبت. This game needs JavaScript.</noscript
-    >
-  </body>
+<head>
+<meta charset="utf-8">
+<title>زحمة | ZAHMA</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://zahma-game.github.io/">
+<noscript><meta http-equiv="refresh" content="0;url=https://zahma-game.github.io/"></noscript>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:#14161b;color:#f28a1c;font:700 clamp(28px,8vmin,60px)/1.2 system-ui;text-align:center}a{color:#f1ede2;font:500 18px/1.6 system-ui}</style>
+</head>
+<body>
+<span>زحمة <bdi>ZAHMA</bdi></span>
+<a href="https://zahma-game.github.io/" id="go">اللعبة نقلت لعنوان جديد<br><span dir="ltr">The game has moved: zahma-game.github.io</span></a>
+<script>
+(async () => {
+  const site = new URLSearchParams(location.search).get('to-test') && location.hostname === 'localhost' ? 'http://localhost:4173/' : 'https://zahma-game.github.io/';
+  let hash = /^#r=[\w-]{8,12}$/.test(location.hash) ? location.hash : '';
+  const query = new URLSearchParams(location.search).get('lang') === 'en' ? '?lang=en' : '';
+  try {
+    const get = k => localStorage.getItem(k) || undefined, driver = get('zahma');
+    if (driver) {
+      const text = JSON.stringify({ driver, bag: get('zahma.interact'), name: get('zahma.name'), home: get('zahma.home') });
+      let bytes = new TextEncoder().encode(text), mark = 'j';
+      if ('CompressionStream' in window && 'DecompressionStream' in window) {
+        bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+        mark = 'z';
+      }
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      s = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (s.length < 400000) hash = (hash ? hash + '&' : '#') + 'move=' + mark + s;
+    }
+  } catch (e) { console.warn(e); }
+  try {
+    for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === new URL('./', location).href) await r.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('zahma')) await caches.delete(k);
+  } catch {}
+  document.getElementById('go').href = site + query + hash;
+  location.replace(site + query + hash);
+})();
+</script>
+</body>
 </html>
